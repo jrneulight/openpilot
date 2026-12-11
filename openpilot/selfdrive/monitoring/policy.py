@@ -51,8 +51,10 @@ class DRIVER_MONITOR_SETTINGS:
     self._FACE_THRESHOLD = 0.7
     self._EYE_THRESHOLD = 0.65
     self._SG_THRESHOLD = 0.9
-    self._BLINK_THRESHOLD = 0.865
+    self._BLINK_THRESHOLD = 0.92
     self._PHONE_THRESH = 0.5
+    self._PHONE_PITCH_THRESHOLD = 0.15  # rad (~8.6 deg downward) required to confirm phone distraction when looking down
+    self._PHONE_YAW_THRESHOLD = 0.25    # rad (~14.3 deg off-center) required to confirm phone distraction when looking sideways
     self._SLEEP_THRESH = 0.5
     self._POSE_PITCH_THRESHOLD = 0.3133
     self._POSE_PITCH_THRESHOLD_SLACK = 0.3237
@@ -282,7 +284,11 @@ class DriverMonitoring:
 
     self.distracted_types['pose'] = bool((pitch_error > pitch_threshold) or (yaw_error > yaw_threshold))
     self.distracted_types['eye'] = bool((self.blink.left + self.blink.right)*0.5 > self.settings._BLINK_THRESHOLD)
-    self.distracted_types['phone'] = bool(self.phone_prob > self.settings._PHONE_THRESH)
+    # Require downward or sideways gaze deviation to suppress phoneProb false positives while looking straight ahead
+    self.distracted_types['phone'] = bool(
+      self.phone_prob > self.settings._PHONE_THRESH and
+      (pitch_error > self.settings._PHONE_PITCH_THRESHOLD or yaw_error > self.settings._PHONE_YAW_THRESHOLD)
+    )
     self.distracted_types['sleep'] = bool(self.sleep_prob > self.settings._SLEEP_THRESH)
 
   def _update_states(self, driver_state, cal_rpy, car_speed, op_engaged, lowspeed, demo_mode=False, steering_angle_deg=0.):
