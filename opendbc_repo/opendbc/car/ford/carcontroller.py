@@ -20,7 +20,7 @@ ACC_RESTORE_MIN_FRAMES = round(0.20 / DT_CTRL)  # 0.20 s minimum so 0x18A's ~43 
 ACC_RESTORE_MAX_FRAMES = round(1.00 / DT_CTRL)  # 1.00 s cap on restore retries if camera does not ack
 
 # Which side the front radar calls positive, for the lead's bearing in bends: +1 is right, -1 is left. Measured on the
-# Maverick from logged turns and run on the F-150's camera software; the other models are not confirmed on a car yet.
+# Maverick and Bronco Sport from logged turns, run on the F-150's camera software, and from Ford's own records for the rest.
 # A model that isn't listed gets 0 (lead straight ahead), which the camera loses in all but gentle bends.
 RADAR_AZIMUTH_ORIENT = {
   CAR.FORD_F_150_MK14_5: -1,
