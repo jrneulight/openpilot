@@ -61,7 +61,8 @@ def update_lead(last: Lead | None, active: bool, accel: float, ford_accel: float
 
   # clamp: don't reach the ends of the range in less than a second, or drive the lead backwards (m/s)
   min_rate = max(MIN_RANGE_RATE, -v_ego, MIN_RANGE - rng)
-  max_rate = min(MAX_RANGE_RATE, 1.0 + 0.15 * v_ego, max(min(2.0 * follow_range, MAX_RANGE) - rng, 0.0))  # slower at low speed (m/s), where Ford's ACC pulls away too hard
+  # open slower at low speed (m/s), where Ford's ACC pulls away too hard
+  max_rate = min(MAX_RANGE_RATE, 1.0 + 0.15 * v_ego, max(min(2.0 * follow_range, MAX_RANGE) - rng, 0.0))
   target_rate = float(np.clip(desired_rate, min_rate, max_rate))
   if not active:  # nothing to correct
     trim = 0.0

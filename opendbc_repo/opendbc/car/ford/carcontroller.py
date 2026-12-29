@@ -230,7 +230,7 @@ class CarController(CarControllerBase):
     # the camera isn't following the lead if it doesn't slow down when openpilot asks for less (m/s, m/s^2).
     # It also loses the lead in a sharp turn, where the lead can't be placed far enough to the side (rad)
     not_following = CS.ford_accel > max(accel + 0.5, -0.1)
-    lost = CC.longActive and (self.lead is None or (CS.out.vEgo > 1.0 and (not_following or abs(self.lead.azimuth) >= MAX_AZIMUTH)))
+    lost = CC.longActive and (self.lead is None or (CS.out.vEgo > 1.0 and (not_following or abs(self.lead.azimuth) > MAX_AZIMUTH - 0.01)))
     self.lead_lost_frames = self.lead_lost_frames + 1 if lost else 0
     self.lost_lead_cancel = (self.lost_lead_cancel or self.lead_lost_frames * DT_CTRL > 1.0) and CS.pcm_cruise_enabled
 
