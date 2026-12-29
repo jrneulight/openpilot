@@ -19,9 +19,9 @@ VisualAlert = structs.CarControl.HUDControl.VisualAlert
 ACC_RESTORE_MIN_FRAMES = round(0.20 / DT_CTRL)  # 0.20 s minimum so 0x18A's ~43 ms lag cannot cut restore short
 ACC_RESTORE_MAX_FRAMES = round(1.00 / DT_CTRL)  # 1.00 s cap on restore retries if camera does not ack
 
-# TRON radar mounting orientation sign for curved-path lead_azimuth: -1 puts positive radar azimuth to the right
-# (F-150, Bronco Sport, Mach-E), +1 puts positive azimuth to the left (Maverick, Explorer, Expedition, Super Duty,
-# Mustang); unverified platforms fall back to 0 (straight-ahead)
+# Which side the front radar calls positive, for the lead's bearing in bends: +1 is right, -1 is left. Measured on the
+# Maverick from logged turns and run on the F-150's camera software; the other models are not confirmed on a car yet.
+# A model that isn't listed gets 0 (lead straight ahead), which the camera loses in all but gentle bends.
 RADAR_AZIMUTH_ORIENT = {
   CAR.FORD_F_150_MK14_5: -1,
   CAR.FORD_BRONCO_SPORT_MK1_5: -1,
