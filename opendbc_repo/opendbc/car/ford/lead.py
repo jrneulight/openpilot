@@ -56,20 +56,21 @@ def update_lead(last: Lead | None, active: bool, accel: float, ford_accel: float
 
   # solve Ford's following law for the relative speed that gives the wanted acceleration (m/s^2, m/s)
   accel = accel if active else 0.0
-  gap_accel = GAP_GAIN * float(np.clip(rng / follow_range - 1.0, -1.0, 1.0))
-  desired_rate = (accel + last.trim - gap_accel) / (RATE_GAIN + TTC_GAIN / max(rng, 5.0))
+  gap_accel = GAP_GAIN * (rng / follow_range - 1.0)
+  desired_rate = (accel + last.trim - gap_accel) / (RATE_GAIN + TTC_GAIN / rng)
 
   # clamp: don't reach the ends of the range in less than a second, or drive the lead backwards (m/s)
   min_rate = max(MIN_RANGE_RATE, -v_ego, MIN_RANGE - rng)
   # open slower at low speed (m/s), where Ford's ACC pulls away too hard
   max_rate = min(MAX_RANGE_RATE, 1.0 + 0.15 * v_ego, max(min(2.0 * follow_range, MAX_RANGE) - rng, 0.0))
+  # Ford's ACC brakes harder the closer a stopped lead is, so stop the lead early to finish a stop (m/s, m/s^2)
+  if active and v_ego < min(4.0, -2.5 * accel):
+    max_rate = min_rate
   target_rate = float(np.clip(desired_rate, min_rate, max_rate))
-  if not active:  # nothing to correct
-    trim = 0.0
-  elif target_rate == desired_rate:  # not clamped: integrate the error between the request and Ford's answer
+  # integrate the error between the request and Ford's answer, or start over when inactive or clamped (m/s^2)
+  trim = 0.0
+  if active and target_rate == desired_rate:
     trim = float(np.clip(last.trim + KI * (accel - ford_accel) * DT_CTRL, -MAX_TRIM, MAX_TRIM))
-  else:  # clamped: let the integral fade so it doesn't wind up
-    trim = last.trim * (1.0 - 1.5 * DT_CTRL)
 
   range_rate = rate_limit(target_rate, last.range_rate, -MAX_LEAD_DECEL * DT_CTRL, MAX_LEAD_ACCEL * DT_CTRL)
   if not active:
