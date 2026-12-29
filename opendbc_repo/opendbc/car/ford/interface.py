@@ -6,7 +6,6 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.ford.carcontroller import CarController
 from opendbc.car.ford.carstate import CarState
 from opendbc.car.ford.fordcan import CanBus
-from opendbc.car.ford.lead import BIRTH_SPEED, lead_holds
 from opendbc.car.ford.radar_interface import RadarInterface
 from opendbc.car.ford.values import CarControllerParams, DBC, Ecu, FordFlags, RADAR, FordSafetyFlags
 from opendbc.car.interfaces import CarInterfaceBase
@@ -122,9 +121,7 @@ class CarInterface(CarInterfaceBase):
     assert isinstance(self.CC, CarController) and isinstance(self.CS, CarState)
     ret, ret_sp = super().update(can_packets)
     ret.longitudinalLost = self.CC.lost_lead_cancel
-    # TRON alpha longitudinal: block low-speed entry (including on the cruise rising edge) without a held lead,
-    # without flipping carNotReady while already engaged
-    if self.CP.openpilotLongitudinalControl and self.CP.flags & FordFlags.TRON and not self.CC.engaged_last and \
-       ret.vEgo < BIRTH_SPEED and not lead_holds(self.CC.lead, ret.vEgo, self.CS.acc_gap):
+    # TRON alpha longitudinal: no engaging without a lead ready (it needs 8 m/s once, then is kept down to a stop)
+    if self.CP.openpilotLongitudinalControl and self.CP.flags & FordFlags.TRON and self.CC.lead is None:
       ret.carNotReady = True
     return ret, ret_sp

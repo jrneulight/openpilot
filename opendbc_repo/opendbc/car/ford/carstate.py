@@ -39,8 +39,6 @@ class CarState(CarStateBase, MadsCarState, CarStateExt):
     self.pca_off = False             # Pre-Collision Assist off (FcwMemStat_B_Actl == 0 in ACCDATA_3, 0x18A)
     self.ford_accel = 0.0            # jerk-limited camera ACC accel request from ACCDATA (0x186, m/s^2)
     self.acc_gap = 0                 # driver's ACC time-gap bars (1..4, AccTGap_D_Dsply in ACCDATA_3, 0x18A)
-    self.gtw_unavailable = False     # gross train weight unavailable/faulty (GrossTrainWeight_M_Est >= 25400 kg in 0x44C)
-    self.acc_set_speed = 0.0         # PCM requested ACC set speed (Veh_V_RqCcSet in EngVehicleSpThrottle2, 0x202, m/s)
 
   def update(self, can_parsers) -> tuple[structs.CarState, structs.CarStateSP]:
     cp = can_parsers[Bus.pt]
@@ -149,32 +147,13 @@ class CarState(CarStateBase, MadsCarState, CarStateExt):
     if self.CP.openpilotLongitudinalControl and self.CP.flags & FordFlags.TRON:
       # Pre-Collision Assist off and adaptive cruise on gate the synthetic lead
       self.pca_off = cp_cam.vl["ACCDATA_3"]["FcwMemStat_B_Actl"] == 0
-      # Jerk-limited ACC acceleration request from ACCDATA (0x186, m/s^2):
-      # - when AccBrkDecel_B_Rq is 1, AccBrkTot_A_Rq is the exact jerk-limited ABS brake request;
-      # - when AccBrkDecel_B_Rq is 0 and AccPrpl_A_Rq > -4.9 (not the -5.0 m/s^2 inactive sentinel),
-      #   min(AccPrpl_A_Pred, AccPrpl_A_Rq) gives the jerk-limited PCM command while stripping F-150's +1.0 m/s^2
-      #   brake-exit offset and pre-jerk-limiter spikes;
-      # - on brake/propulsion transition frames, min(AccPrpl_A_Pred, AccBrkTot_A_Rq) avoids both spikes and measured a_ego echo.
-      acc_brk_decel = bool(cp_cam.vl["ACCDATA"]["AccBrkDecel_B_Rq"])
-      acc_brk_tot = cp_cam.vl["ACCDATA"]["AccBrkTot_A_Rq"]
-      acc_prpl_pred = cp_cam.vl["ACCDATA"]["AccPrpl_A_Pred"]
-      acc_prpl_rq = cp_cam.vl["ACCDATA"]["AccPrpl_A_Rq"]
-      if acc_brk_decel:
-        self.ford_accel = acc_brk_tot
-      elif acc_prpl_rq > -4.9:
-        self.ford_accel = min(acc_prpl_pred, acc_prpl_rq)
-      else:
-        self.ford_accel = min(acc_prpl_pred, acc_brk_tot)
-      # gap setting and gross train weight validity pick the lead's tables; the camera's set-speed controller
-      # tracks Veh_V_RqCcSet (EngVehicleSpThrottle2, 0x202) rather than cluster display speed (EngBrakeData, 0x165)
-      self.acc_gap = int(cp_cam.vl["ACCDATA_3"]["AccTGap_D_Dsply"])
-      self.gtw_unavailable = cp.vl["PowertrainData_9"]["GrossTrainWeight_M_Est"] >= 25400  # 25400=NoDataExists, 25500=Faulty (kg)
-      rq_set_kph = cp.vl["EngVehicleSpThrottle2"]["Veh_V_RqCcSet"]  # PCM requested ACC set speed (kph, 0.5 kph/bit)
-      self.acc_set_speed = rq_set_kph * CV.KPH_TO_MS if 0.0 < rq_set_kph < 255.0 else ret.cruiseState.speed  # m/s, fallback to display set speed
+      # Ford's ACC request from ACCDATA (0x186, m/s^2): the brake request while it brakes, else the propulsion prediction
+      self.ford_accel = cp_cam.vl["ACCDATA"]["AccBrkTot_A_Rq" if cp_cam.vl["ACCDATA"]["AccBrkDecel_B_Rq"] else "AccPrpl_A_Pred"]
+      self.acc_gap = int(cp_cam.vl["ACCDATA_3"]["AccTGap_D_Dsply"])  # driver's ACC time-gap bars (1..4)
       # a hold isn't a cruise standstill: openpilot pulls away by moving its lead off, not with a resume press
       ret.cruiseState.standstill = False
       # openpilot can't drive the truck with Pre-Collision Assist on or without a gap setting, so it doesn't engage
-      # (nor below BIRTH_SPEED with no lead kept: CarInterface.update)
+      # (nor without a lead ready: CarInterface.update)
       ret.carNotReady = not self.pca_off or self.acc_gap not in TIME_GAP
 
     MadsCarState.update_mads(self, ret, can_parsers)
@@ -195,13 +174,7 @@ class CarState(CarStateBase, MadsCarState, CarStateExt):
       pt_messages += CarStateExt.alt_steer_angle_messages()
     if CP.flags & FordFlags.TRON:  # TRON: 0x3E0 profile index (optional, 1 Hz on some trucks) for camera ACC cancel
       pt_messages.append(("Personality_Data_FD1", float('nan')))
-      if CP.openpilotLongitudinalControl:  # alpha long also reads gross train weight (0x44C, 1 Hz) and ACC set speed (0x202, 50 Hz)
-        pt_messages += [("PowertrainData_9", float('nan')), ("EngVehicleSpThrottle2", float('nan'))]
     pt_parser = CANParser(DBC[CP.carFingerprint][Bus.pt], pt_messages, CanBus(CP).main)
-    if 0x202 in pt_parser.message_states:
-      # TRON 0x202 (EngVehicleSpThrottle2) uses SecOC bytes 8-15 instead of legacy DBC counter/checksum (matches ford.h)
-      pt_parser.message_states[0x202].ignore_counter = True
-      pt_parser.message_states[0x202].ignore_checksum = True
     return {
       Bus.pt: pt_parser,
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], cam_messages, CanBus(CP).camera),
