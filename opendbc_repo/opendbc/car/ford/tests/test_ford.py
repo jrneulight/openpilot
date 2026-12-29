@@ -282,13 +282,14 @@ class TestFordTronLongitudinal(unittest.TestCase):
     CI = self._make_ci(CAR.FORD_MAVERICK_MK1_5, alpha_long=True)
     packer = CANPacker(DBC[CAR.FORD_MAVERICK_MK1_5][Bus.pt])
 
-    def run(seconds, speed, cruise, accel=None, ford_accel=0.0):  # m/s, cruise on, openpilot's request or None when not engaged
+    def run(seconds, speed, cruise, accel=None, ford_accel=0.0, yaw_rate=0.0):  # m/s, cruise on, openpilot's request or None when not engaged
       CC = structs.CarControl(enabled=accel is not None, longActive=accel is not None, actuators=structs.CarControl.Actuators(accel=accel or 0.0))
       for _ in range(round(seconds / DT_CTRL)):
         t = (CI.CC.frame + 1) * 10_000_000
         CS, _ = CI.update([(t, [
           CanData(*packer.make_can_msg("BrakeSysFeatures", 0, {"Veh_V_ActlBrk": speed * 3.6})),
           CanData(*packer.make_can_msg("EngBrakeData", 0, {"CcStat_D_Actl": 5 if cruise else 3})),
+          CanData(*packer.make_can_msg("Yaw_Data_FD1", 0, {"VehYaw_W_Actl": yaw_rate})),
           CanData(*packer.make_can_msg("ACCDATA", 2, {"AccPrpl_A_Pred": ford_accel})),
           CanData(*packer.make_can_msg("ACCDATA_3", 2, {"FcwMemStat_B_Actl": 0, "AccMemEnbl_B_RqDrv": 1, "AccTGap_D_Dsply": 2})),
         ])])
@@ -307,3 +308,7 @@ class TestFordTronLongitudinal(unittest.TestCase):
     self.assertFalse(run(0.9, 5.0, True, accel=-1.0, ford_accel=0.3)[0].longitudinalLost)
     CS, sent = run(0.2, 5.0, True, accel=-1.0, ford_accel=0.3)
     self.assertEqual((True, False), (CS.longitudinalLost, sent))
+
+    run(1, 5.0, False)  # canceled: cruise drops, then engages again
+    self.assertFalse(run(3, 5.0, True, accel=0.0, yaw_rate=0.15)[0].longitudinalLost)  # a bend is fine
+    self.assertTrue(run(3, 5.0, True, accel=0.0, yaw_rate=0.7)[0].longitudinalLost)  # a turn sharper than the lead can follow

@@ -3,7 +3,7 @@ import numpy as np
 from opendbc.can import CANPacker
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY, Bus, DT_CTRL, apply_hysteresis, structs
 from opendbc.car.ford import fordcan
-from opendbc.car.ford.lead import TIME_GAP, update_lead
+from opendbc.car.ford.lead import MAX_AZIMUTH, TIME_GAP, update_lead
 from opendbc.car.ford.values import CarControllerParams, FordFlags, CAR
 from opendbc.car.interfaces import CarControllerBase, V_CRUISE_MAX
 from opendbc.bluepilot_lateral.hosts.sunnypilot.lateral import BluePilotLateral  # BluePilot
@@ -227,9 +227,11 @@ class CarController(CarControllerBase):
     else:  # Pre-Collision Assist on, Normal Cruise, or no gap setting yet: no lead
       self.lead = None
 
-    # the camera isn't following the lead if it doesn't slow down when openpilot asks for less (m/s, m/s^2)
-    not_following = CS.out.vEgo > 1.0 and CS.ford_accel > max(accel + 0.5, -0.1)
-    self.lead_lost_frames = self.lead_lost_frames + 1 if CC.longActive and (self.lead is None or not_following) else 0
+    # the camera isn't following the lead if it doesn't slow down when openpilot asks for less (m/s, m/s^2).
+    # It also loses the lead in a sharp turn, where the lead can't be placed far enough to the side (rad)
+    not_following = CS.ford_accel > max(accel + 0.5, -0.1)
+    lost = CC.longActive and (self.lead is None or (CS.out.vEgo > 1.0 and (not_following or abs(self.lead.azimuth) >= MAX_AZIMUTH)))
+    self.lead_lost_frames = self.lead_lost_frames + 1 if lost else 0
     self.lost_lead_cancel = (self.lost_lead_cancel or self.lead_lost_frames * DT_CTRL > 1.0) and CS.pcm_cruise_enabled
 
     # never let stock ACC alone follow the lead, and stop sending it once cruise is being canceled
