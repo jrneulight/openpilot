@@ -59,7 +59,7 @@ class TestUiFrames(unittest.TestCase):
     self._check("tici", "onroad/", 25)
 
   def test_tici_settings(self):
-    self._check("tici", "settings/", 15)
+    self._check("tici", "settings/", 16)  # one per settings panel, Remote Support included
 
   def test_mici_onroad(self):
     self._check("mici", "onroad/", 25)
@@ -67,7 +67,10 @@ class TestUiFrames(unittest.TestCase):
   def test_mici_settings(self):
     # the vehicle picker on the Vehicle page adds 7: presses on select and clear vehicle, the make and model pages, the
     # first make and first model pressed (the rest of each list is skipped), and the model's confirmation slider
-    self._check("mici", "settings/", 50 + 7)
+    # the Remote Support entry adds 7 (its press, the page, presses on its four buttons and the start slider), and its
+    # page in each of 8 states, its start slider and the QR page add 10
+    self._check("mici", "settings/", 50 + 7 + 7 + 10)
+    self._check("mici", "settings/remote support mici, ", 10)
 
   def test_tici_bluepilot_settings_page_drawn_with_sections_open(self):
     calls = self._results("tici")["settings/BLUEPILOT"]["calls"]
