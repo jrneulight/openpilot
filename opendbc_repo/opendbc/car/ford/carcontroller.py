@@ -100,10 +100,13 @@ class CarController(CarControllerBase):
       can_sends.extend(self.tron_lead(CC, CS))
 
     ### acc buttons ###
+    # after a long stop, Ford's ACC needs a resume press on top of the synthetic lead moving away (TRON alpha long)
+    tron_long = self.CP.openpilotLongitudinalControl and self.CP.flags & FordFlags.TRON
+    resume = CC.cruiseControl.resume or (tron_long and CC.longActive and CS.out.standstill and actuators.accel > 0)
     if CC.cruiseControl.cancel or self.lost_lead_cancel:
       can_sends.append(fordcan.create_button_msg(self.packer, self.CAN.camera, CS.buttons_stock_values, cancel=True))
       can_sends.append(fordcan.create_button_msg(self.packer, self.CAN.main, CS.buttons_stock_values, cancel=True))
-    elif CC.cruiseControl.resume and (self.frame % CarControllerParams.BUTTONS_STEP) == 0:
+    elif resume and (self.frame % CarControllerParams.BUTTONS_STEP) == 0:
       can_sends.append(fordcan.create_button_msg(self.packer, self.CAN.camera, CS.buttons_stock_values, resume=True))
       can_sends.append(fordcan.create_button_msg(self.packer, self.CAN.main, CS.buttons_stock_values, resume=True))
     # if stock lane centering isn't off, send a button press to toggle it off
